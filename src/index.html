@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<meta name="description" content="Fio — cliente IRC">
+<title>Fio — cliente IRC</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="toolbar">
+    <div class="brand" aria-label="Fio"><i></i><b>fio</b></div>
+    <span class="grow"></span>
+    <button id="btnConnect" class="ghost">Conectar</button>
+    <button id="btnJoin" class="ghost">Entrar em canal</button>
+    <button id="btnDisconnect" class="ghost">Desconectar</button>
+    <button id="btnTheme" class="ghost">Tema</button>
+  </header>
+  <div id="main">
+    <nav id="tree" aria-label="Redes e conversas"></nav>
+    <section id="center">
+      <div id="topic"></div>
+      <div id="buffer" role="log" aria-live="polite"></div>
+      <div id="inputbar"><span id="prompt"></span><button id="replychip" class="hidden" type="button" title="Cancelar resposta (Esc)"></button><input id="input" type="text" autocomplete="off" spellcheck="false" placeholder="Mensagem ou /comando — /help lista tudo"></div>
+    </section>
+    <aside id="nicklist" aria-label="Pessoas no canal"></aside>
+  </div>
+</div>
+
+<div id="dialog" class="hidden">
+  <form id="connForm">
+    <h3>Conectar ao IRC</h3>
+    <label>Apelido <input name="nick" required></label>
+    <label>Servidor <input name="host" required></label>
+    <label>Porta <input name="port" type="number" value="6697"></label>
+    <label class="chk"><input name="tls" type="checkbox" checked> Usar SSL/TLS</label>
+    <label>Senha do servidor <input name="pass" type="password"></label>
+    <label>Canais <input name="chans" placeholder="#canal1,#canal2"></label>
+    <label>Autenticação <select name="sasl"><option value="">Nenhuma</option><option value="PLAIN">SASL PLAIN (conta + senha)</option><option value="EXTERNAL">SASL EXTERNAL (certificado)</option></select></label>
+    <label class="sasl-user hidden">Conta SASL <input name="saslUser" placeholder="(igual ao apelido)"></label>
+    <label class="sasl-pass hidden">Senha SASL <input name="saslPass" type="password" autocomplete="off"></label>
+    <label class="sasl-cert hidden">Certificado (.pem) <input name="certPath" placeholder="C:\caminho\cliente.pem"></label>
+    <label class="chk sasl-req hidden"><input name="saslReq" type="checkbox" checked> Exigir SASL (desconectar se falhar)</label>
+    <div class="btns"><button type="button" id="dlgCancel" class="ghost">Cancelar</button><button type="submit" class="primary">Conectar</button></div>
+  </form>
+</div>
+<script src="ircv3.js"></script>
+<script src="renderer.js"></script>
+</body>
+</html>

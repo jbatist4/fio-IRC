@@ -1,0 +1,25 @@
+{
+  "name": "fio-irc",
+  "productName": "Fio",
+  "version": "0.2.0",
+  "description": "Fio — cliente IRC",
+  "private": true,
+  "main": "src/main.js",
+  "bin": {
+    "fio": "bin/fio.js"
+  },
+  "scripts": {
+    "start": "electron .",
+    "mock": "node tools/mock-irc.js",
+    "test:smoke": "electron tools/smoke.js"
+  },
+  "keywords": [
+    "irc",
+    "chat",
+    "fio",
+    "cliente"
+  ],
+  "dependencies": {
+    "electron": "^33.0.0"
+  }
+}

@@ -1,0 +1,24 @@
+# dependências e builds
+node_modules/
+dist/
+out/
+
+# perfis temporários e artefatos de teste
+fio-anon-*/
+fio-smoke-*/
+fio-mock-*/
+*.log
+
+# segredos / certificados (o mock gera os de teste em %TEMP%, nunca aqui)
+.env
+.env.*
+*.pem
+*.key
+*.crt
+
+# sistema / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.claude/
