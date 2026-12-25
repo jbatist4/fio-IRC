@@ -201,3 +201,10 @@ button.primary:hover { filter: brightness(1.08); }
 #replychip b { font-weight: 600; color: hsl(var(--h) var(--nick-s) var(--nick-l)); }
 #connForm { max-height: 92vh; overflow-y: auto; }
 #connForm select { width: 230px; background: var(--bg); color: var(--fg); border: var(--hair) solid var(--line-2); border-radius: var(--radius); padding: 6px 8px; font: inherit; }
+
+/* ---------- Modo anônimo: o mesmo fio, só que tracejado (não grava) ---------- */
+#anon { margin-left: var(--sp-1); padding: 1px 10px; font: var(--fs-small)/18px var(--font-mono); letter-spacing: .04em; color: var(--fg-dim);
+  border: var(--hair) dashed var(--line-2); border-radius: 999px; user-select: none; }
+html[data-incognito] .brand i::before { border-top-style: dashed; }
+html[data-incognito] .brand i::after { background: transparent; border: var(--hair) solid var(--accent); }
+.net.local .node.server .dot { display: none; }

@@ -11,7 +11,8 @@
   "scripts": {
     "start": "electron .",
     "mock": "node tools/mock-irc.js",
-    "test:smoke": "electron tools/smoke.js"
+    "test:smoke": "electron tools/smoke.js",
+    "test:incognito": "node tools/incognito-check.js"
   },
   "keywords": [
     "irc",

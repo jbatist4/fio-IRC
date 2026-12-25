@@ -14,6 +14,9 @@ const IRC_COLORS = ['#fff', '#000', '#00007f', '#009300', '#f00', '#7f0000', '#9
 
 // ---------- Identidade ----------
 const INFO = window.irc.info;
+const INCOG = !!INFO.incognito;   // janela anônima: nada é lido nem gravado em armazenamento local
+const store = { get: (k) => (INCOG ? null : localStorage.getItem(k)), set: (k, v) => { if (!INCOG) localStorage.setItem(k, v); } };
+const WARN_LIMIT = 'Não impede logs do servidor/bouncer nem de outras pessoas no canal, e seu IP continua visível ao servidor.';
 const CLIENT_VERSION = INFO.ctcp;   // montado no main: Fio <ver> (Electron <v>; <plataforma>) — fio-irc
 
 // ---------- Utilidades ----------
@@ -160,7 +163,7 @@ function renderTree() {
   treeEl.innerHTML = '';
   for (const s of servers.values()) {
     const net = document.createElement('div');
-    net.className = 'net' + (s.connected ? '' : ' off');
+    net.className = 'net' + (s.local ? ' local' : s.connected ? '' : ' off');
     net.appendChild(node(s, 'status', s.network, 'server'));
     const kids = document.createElement('div');
     kids.className = 'kids';
@@ -171,7 +174,7 @@ function renderTree() {
 }
 function node(s, key, label, extra) {
   const b = s.buffers.get(key), isActive = active.sid === s.id && active.key === key;
-  const off = key === 'status' ? !s.connected : (!s.connected || (b.type === 'channel' && !b.joined));
+  const off = s.local ? false : key === 'status' ? !s.connected : (!s.connected || (b.type === 'channel' && !b.joined));
   const d = document.createElement('div');
   d.className = `node ${extra}${isActive ? ' active' : ''}${b.hl ? ' hl' : b.unread ? ' unread' : ''}${off ? ' off' : ''}`;
   d.title = off ? 'Desconectado' : label;
@@ -186,8 +189,9 @@ function node(s, key, label, extra) {
   return d;
 }
 function updateTitle() {
+  if (INCOG) { document.title = 'Fio — anônimo'; return; }   // sem nome de canal/rede no título (visível a outros apps)
   const s = curServer(), b = curBuf();
-  document.title = s && s.connected && b ? `${b.type === 'status' ? s.network : b.name} — Fio` : 'Fio — cliente IRC';
+  document.title = s && s.connected && b ? `${b.type === 'status' ? s.network : b.name} — Fio${INCOG ? ' (anônimo)' : ''}` : INCOG ? 'Fio — anônimo' : 'Fio — cliente IRC';
 }
 function switchTo(sid, key) {
   active = { sid, key };
@@ -212,7 +216,7 @@ function renderTopic() {
   if (!b || !s) return;
   if (b.type === 'channel') topicEl.innerHTML = `<b>${esc(b.name)}</b><span class="sep"></span><span class="tp">${formatToHtml(b.topic || 'sem tópico')}</span>`;
   else if (b.type === 'query') topicEl.innerHTML = `<b>${esc(b.name)}</b><span class="sep"></span><span class="tp">conversa privada</span>`;
-  else topicEl.innerHTML = `<b>${esc(s.network)}</b><span class="sep"></span><span class="tp">você é ${esc(s.nick)}</span>`;
+  else topicEl.innerHTML = `<b>${esc(s.network)}</b><span class="sep"></span><span class="tp">${s.local ? 'cliente IRC' : 'você é ' + esc(s.nick)}</span>`;
   updateTitle();
 }
 function renderNicks() {
@@ -583,6 +587,8 @@ function command(line) {
     return connect({ nick: last.nick || 'Guest' + (Math.random() * 999 | 0), host: a[0], port: +a[1] || (tls ? 6697 : 6667), tls, chans: [] });
   }
   if (cmd === 'theme') return setTheme(rest[0] || 'auto');
+  if (cmd === 'about') return showAbout();
+  if (cmd === 'incognito' || cmd === 'anon') return incognitoCommand((rest[0] || '').toLowerCase());
   if (!s) return;
   const need = () => { if (!s.registered) { statusMsg(s, 'Não conectado.', 'l-error'); return false; } return true; };
   switch (cmd) {
@@ -606,11 +612,10 @@ function command(line) {
     case 'away': if (need()) send(s, 'AWAY' + (arg ? ' :' + arg : '')); break;
     case 'ctcp': if (need()) send(s, `PRIVMSG ${rest[0]} :\x01${rest[1].toUpperCase()} ${rest.slice(2).join(' ')}\x01`); break;
     case 'raw': case 'quote': send(s, arg); break;
-    case 'about': statusMsg(s, CLIENT_VERSION, 'l-info'); break;
     case 'clear': b.lines = []; renderBuffer(); break;
     case 'quit': case 'disconnect': send(s, 'QUIT :' + (arg || 'Saindo')); window.irc.disconnect(s.id); break;
     case 'help': ['Comandos: /server host [porta] [-t], /join, /part, /msg, /query, /me, /nick, /topic, /kick,',
-      '/op /deop /voice /devoice, /mode, /whois, /list, /away, /ctcp, /notice, /raw, /clear, /close, /theme [auto|dark|light], /about, /quit',
+      '/op /deop /voice /devoice, /mode, /whois, /list, /away, /ctcp, /notice, /raw, /clear, /close, /theme [auto|dark|light], /about, /incognito, /quit',
       'Cores IRC: Ctrl+K (cor), Ctrl+B (negrito), Ctrl+U (sublinhado), Ctrl+O (reset). Tab completa nicks.',
       'Clique direito em um item da árvore para fechá-lo; duplo clique em um nick abre privado.'].forEach(l => statusMsg(s, l, 'l-info')); break;
     default: statusMsg(s, `Comando desconhecido: /${cmd}`, 'l-error');
@@ -645,8 +650,51 @@ inputEl.addEventListener('keydown', (e) => {
   }
 });
 
+// ---------- /about e modo anônimo ----------
+function showAbout() {
+  const s = curServer(), k = active.key, info = (x, o) => say(s, k, x, 'l-info', o);
+  info(CLIENT_VERSION);
+  info('Fio é gratuito.');
+  if (INFO.support) {       // URL já validada no main (https + allowlist)
+    const u = new URL(INFO.support);
+    info(`Apoiar o Fio (opcional): <a href="#" data-support="1">${esc(u.host + u.pathname.replace(/\/$/, ''))}</a>`, { raw: true });
+  }
+  info(INCOG ? `Modo anônimo ativo: nada é gravado neste computador. ${WARN_LIMIT}`
+             : `/incognito abre uma janela sem gravação local (logs, preferências, cache e armazenamento só em memória). ${WARN_LIMIT}`);
+}
+function incognitoCommand(arg) {
+  const s = curServer(), info = (x) => say(s, active.key, x, 'l-info');
+  if (arg === 'status') return info(INCOG ? 'Modo anônimo: ativo.' : 'Modo anônimo: inativo.');
+  if (!INCOG) {
+    if (arg === 'off') return info('Esta janela não está em modo anônimo.');
+    window.irc.openIncognito();
+    return info('Janela anônima aberta; esta continua normal.');
+  }
+  if (arg === 'on') return info('Modo anônimo já ativo. Use /incognito off para sair.');
+  wipeAll();                                    // sair do modo = apagar tudo e fechar a janela
+  setTimeout(() => window.irc.closeWindow(), 200);   // dá tempo de os QUIT saírem
+}
+// Zera credenciais, buffers e listas em memória (ao sair do modo ou fechar a janela anônima).
+function wipeAll() {
+  for (const s of servers.values()) {
+    if (s.connected) send(s, 'QUIT');
+    clearTimeout(s.cap.timer); s.cfg.saslPass = null; s.cfg.pass = null; s.replyTo = null;
+    for (const b of s.buffers.values()) { b.lines.length = 0; b.users.clear(); b.topic = ''; }
+    s.buffers.clear();
+  }
+  servers.clear();
+  for (const el of [bufEl, nickEl, topicEl, treeEl, promptEl, chipEl]) el.textContent = '';   // prompt mostrava o apelido
+  inputEl.value = ''; chipEl.classList.add('hidden');
+}
+window.irc.onAbout(showAbout);
+if (INCOG) {
+  document.documentElement.dataset.incognito = '1';
+  $('#anon').classList.remove('hidden');
+  window.addEventListener('beforeunload', wipeAll);
+}
+
 // ---------- Config (chave nova + fallback para a antiga) ----------
-function loadCfg() { return localStorage.getItem('fio.cfg') || localStorage.getItem('cfg') || '{}'; }
+function loadCfg() { return store.get('fio.cfg') || store.get('cfg') || '{}'; }
 
 // ---------- Diálogo de conexão ----------
 const dlg = $('#dialog'), form = $('#connForm');
@@ -676,7 +724,7 @@ form.onsubmit = (e) => {
     tls: form.tls.checked, chans: form.chans.value };
   const mech = form.sasl.value;
   c.sasl = mech ? { mech, user: form.saslUser.value.trim() || c.nick, certPath: form.certPath.value.trim(), required: form.saslReq.checked } : null;
-  localStorage.setItem('fio.cfg', JSON.stringify(c)); // senhas (servidor e SASL) propositalmente não são salvas
+  store.set('fio.cfg', JSON.stringify(c)); // senhas (servidor e SASL) propositalmente não são salvas; no-op no modo anônimo
   dlg.classList.add('hidden');
   connect({ ...c, pass: form.pass.value, saslPass: form.saslPass.value, chans: c.chans.split(/[,\s]+/).filter(Boolean) });
   form.pass.value = ''; form.saslPass.value = '';
@@ -690,21 +738,39 @@ bufEl.addEventListener('click', (e) => {
   const rp = e.target.closest('.rp'); if (rp) return startReply(+rp.dataset.id);
   const a = e.target.closest('a'); if (!a) return;
   e.preventDefault();
+  if (a.dataset.support) return window.irc.openSupport();   // o main abre só a URL validada (https + allowlist)
   if (a.dataset.ref) {   // (vazio quando a mensagem citada não está no buffer) // salta para a mensagem original e a destaca
     const el = bufEl.querySelector('[data-id="' + a.dataset.ref + '"]');
     if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); }
-  } else if (/^https?:/.test(a.href)) window.open(a.href);
+  } else if (/^https?:/.test(a.href)) openLink(a.href);
 });
+
+// No modo anônimo, abrir um link entrega a URL ao navegador do sistema (histórico fora do Fio):
+// o primeiro clique só avisa; um segundo clique no mesmo link em 10s abre.
+let pendingLink = null, pendingTimer = null;
+function openLink(href) {
+  if (INCOG && pendingLink !== href) {
+    pendingLink = href; clearTimeout(pendingTimer); pendingTimer = setTimeout(() => { pendingLink = null; }, 10000);
+    return say(curServer(), active.key, 'Este link abre no navegador do sistema, fora do modo anônimo (fica no histórico dele). Clique de novo em até 10s para abrir.', 'l-info');
+  }
+  pendingLink = null; window.open(href);
+}
 
 // ---------- Tema ----------
 const THEMES = ['auto', 'dark', 'light'];
 function setTheme(t) {
   if (!THEMES.includes(t)) t = 'auto';
   document.documentElement.dataset.theme = t;
-  localStorage.setItem('fio.theme', t);
+  store.set('fio.theme', t);
   $('#btnTheme').textContent = { auto: 'Tema: auto', dark: 'Tema: escuro', light: 'Tema: claro' }[t];
 }
 $('#btnTheme').onclick = () => setTheme(THEMES[(THEMES.indexOf(document.documentElement.dataset.theme) + 1) % 3]);
-setTheme(localStorage.getItem('fio.theme') || 'dark');
+setTheme(store.get('fio.theme') || 'dark');
 
+// Servidor local "Fio": lugar para /about, avisos e o estado vazio (não conecta a nada).
+const home = newServer({ nick: '', host: 'Fio', port: 0, tls: false, chans: [] });
+home.local = true; home.network = 'Fio';
+renderTree(); switchTo(home.id, 'status');
+statusMsg(home, 'Bem-vindo ao Fio. Digite /help para ver os comandos.', 'l-info');
+if (INCOG) statusMsg(home, `Modo anônimo: nada é gravado neste computador (sem logs, preferências, cache ou armazenamento em disco). ${WARN_LIMIT}`, 'l-info');
 openDialog();

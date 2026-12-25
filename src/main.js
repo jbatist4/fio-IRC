@@ -6,6 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const { redactWire } = require('./ircv3.js');
 const { supportUrl } = require('./support.js');
+const { dirPrefix, cleanOrphans } = require('./anon-cleanup.js');
 
 app.setName('Fio');
 // Fonte única da identidade: usada no CTCP VERSION e em `fio --version`.
@@ -18,7 +19,7 @@ const clientVersion = () => `Fio ${app.getVersion()} (Electron ${process.version
 const START_INCOGNITO = process.argv.includes('--incognito');
 let anonDir = null;
 if (START_INCOGNITO) {
-  anonDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fio-anon-'));
+  anonDir = fs.mkdtempSync(path.join(os.tmpdir(), dirPrefix(process.pid)));   // PID no nome: permite limpar órfãs
   app.setPath('userData', anonDir);
   app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
   app.on('quit', () => { try { fs.rmSync(anonDir, { recursive: true, force: true }); } catch { /* melhor esforço */ } });
@@ -53,6 +54,7 @@ function createWindow(incognito = false) {
       ...(incognito ? { partition: `fio-incognito-${process.pid}-${++anonSeq}` } : {}),
     },
   });
+  if (incognito) win.webContents.session.setSpellCheckerEnabled(false);   // nada do que se digita passa pelo corretor
   const wc = win.webContents, id = wc.id;
   wins.set(id, { win, incognito });
   win.setMenuBarVisibility(false);
@@ -138,5 +140,8 @@ function buildMenu() {
   ]));
 }
 
-app.whenReady().then(() => { buildMenu(); createWindow(START_INCOGNITO); });
+app.whenReady().then(() => {
+  try { cleanOrphans(); } catch { /* melhor esforço: pastas fio-anon-* de execuções mortas à força */ }
+  buildMenu(); createWindow(START_INCOGNITO);
+});
 app.on('window-all-closed', () => app.quit());
